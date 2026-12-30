@@ -38,6 +38,7 @@ typedef enum {
     MOCK_KIND_VERTEX_SHADER,
     MOCK_KIND_PIXEL_SHADER,
     MOCK_KIND_COMPUTE_SHADER,
+    MOCK_KIND_QUERY,
     MOCK_KIND_BLOB
 } mock_kind_t;
 
@@ -153,6 +154,7 @@ static const struct ID3D11BlendStateVtbl blend_vtbl;
 static const struct ID3D11VertexShaderVtbl vs_vtbl;
 static const struct ID3D11PixelShaderVtbl ps_vtbl;
 static const struct ID3D11ComputeShaderVtbl cs_vtbl;
+static const struct ID3D11QueryVtbl query_vtbl;
 static const struct ID3D10BlobVtbl blob_vtbl;
 
 /* ---- object lifecycle ---------------------------------------------------- */
@@ -443,6 +445,13 @@ static HRESULT dev_CreateBlendState(ID3D11Device* self, const D3D11_BLEND_DESC* 
     return S_OK;
 }
 
+static HRESULT dev_CreateQuery(ID3D11Device* self, const D3D11_QUERY_DESC* pDesc, ID3D11Query** ppOut) {
+    (void)self; (void)pDesc;
+    if (mock_consume_create_fault()) { *ppOut = NULL; return E_FAIL; }
+    *ppOut = (ID3D11Query*)mock_alloc(MOCK_KIND_QUERY, &query_vtbl);
+    return S_OK;
+}
+
 /* ---- ID3D11DeviceContext methods --------------------------------------- */
 static void ctx_ClearState(ID3D11DeviceContext* self) {
     (void)self;
@@ -686,6 +695,15 @@ static void ctx_Unmap(ID3D11DeviceContext* self, ID3D11Resource* pRes, UINT sub)
     /* keep the scratch allocated -- freed on Release() */
 }
 
+static void ctx_GenerateMips(ID3D11DeviceContext* self, ID3D11ShaderResourceView* srv) { (void)self; (void)srv; }
+static void ctx_Begin(ID3D11DeviceContext* self, ID3D11Asynchronous* query)            { (void)self; (void)query; }
+static void ctx_End(ID3D11DeviceContext* self, ID3D11Asynchronous* query)              { (void)self; (void)query; }
+static HRESULT ctx_GetData(ID3D11DeviceContext* self, ID3D11Asynchronous* query, void* data, UINT size, UINT flags) {
+    (void)self; (void)query; (void)flags;
+    memset(data, 0, size);
+    return S_OK;
+}
+
 /* ---- ID3D10Blob methods ------------------------------------------------- */
 static LPVOID blob_GetBufferPointer(ID3D10Blob* self) {
     return ((mock_obj_t*)self)->blob_data;
@@ -713,6 +731,7 @@ static const struct ID3D11DeviceVtbl device_vtbl = {
     dev_CreateRasterizerState,
     dev_CreateDepthStencilState,
     dev_CreateBlendState,
+    dev_CreateQuery,
     (ULONG (STDMETHODCALLTYPE*)(ID3D11Device*))mock_addref,
     (ULONG (STDMETHODCALLTYPE*)(ID3D11Device*))mock_release
 };
@@ -758,6 +777,10 @@ static const struct ID3D11DeviceContextVtbl context_vtbl = {
     ctx_DispatchIndirect,
     ctx_Map,
     ctx_Unmap,
+    ctx_GenerateMips,
+    ctx_Begin,
+    ctx_End,
+    ctx_GetData,
     (ULONG (STDMETHODCALLTYPE*)(ID3D11DeviceContext*))mock_addref,
     (ULONG (STDMETHODCALLTYPE*)(ID3D11DeviceContext*))mock_release
 };
@@ -786,6 +809,7 @@ static const struct ID3D11BlendStateVtbl         blend_vtbl              = { _MO
 static const struct ID3D11VertexShaderVtbl       vs_vtbl                 = { _MOCK_DEVICE_CHILD_VTBL(ID3D11VertexShader) };
 static const struct ID3D11PixelShaderVtbl        ps_vtbl                 = { _MOCK_DEVICE_CHILD_VTBL(ID3D11PixelShader) };
 static const struct ID3D11ComputeShaderVtbl      cs_vtbl                 = { _MOCK_DEVICE_CHILD_VTBL(ID3D11ComputeShader) };
+static const struct ID3D11QueryVtbl              query_vtbl              = { _MOCK_DEVICE_CHILD_VTBL(ID3D11Query) };
 
 static const struct ID3D10BlobVtbl blob_vtbl = {
     (ULONG (STDMETHODCALLTYPE*)(ID3D10Blob*))mock_addref,

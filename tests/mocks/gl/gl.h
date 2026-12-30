@@ -337,6 +337,9 @@ typedef uint64_t        GLuint64;
 #define GL_READ_FRAMEBUFFER                            0x8CA8
 #define GL_READ_WRITE                                  0x88BA
 #define GL_RED                                         0x1903
+#define GL_PACK_ALIGNMENT                              0x0D05
+#define GL_QUERY_RESULT                                0x8866
+#define GL_QUERY_RESULT_AVAILABLE                      0x8867
 #define GL_RED_INTEGER                                 0x8D94
 #define GL_RENDERBUFFER                                0x8D41
 #define GL_REPEAT                                      0x2901
@@ -430,6 +433,7 @@ typedef uint64_t        GLuint64;
 #define GL_TEXTURE_WRAP_R                              0x8072
 #define GL_TEXTURE_WRAP_S                              0x2802
 #define GL_TEXTURE_WRAP_T                              0x2803
+#define GL_TIME_ELAPSED                                0x88BF
 #define GL_TRIANGLES                                   0x0004
 #define GL_TRIANGLE_STRIP                              0x0005
 #define GL_TRUE                                        1
@@ -583,6 +587,14 @@ typedef uint64_t        GLuint64;
     _GLM_XMACRO(glDrawArraysIndirect,              void, (GLenum mode, const void* indirect)) \
     _GLM_XMACRO(glDrawElementsIndirect,            void, (GLenum mode, GLenum type, const void* indirect)) \
     _GLM_XMACRO(glDispatchComputeIndirect,         void, (GLintptr indirect)) \
+    _GLM_XMACRO(glGenerateMipmap,                  void, (GLenum target)) \
+    _GLM_XMACRO(glGetTexImage,                     void, (GLenum target, GLint level, GLenum format, GLenum type, void* pixels)) \
+    _GLM_XMACRO(glGenQueries,                      void, (GLsizei n, GLuint* ids)) \
+    _GLM_XMACRO(glDeleteQueries,                   void, (GLsizei n, const GLuint* ids)) \
+    _GLM_XMACRO(glBeginQuery,                      void, (GLenum target, GLuint id)) \
+    _GLM_XMACRO(glEndQuery,                        void, (GLenum target)) \
+    _GLM_XMACRO(glGetQueryObjectiv,                void, (GLuint id, GLenum pname, GLint* params)) \
+    _GLM_XMACRO(glGetQueryObjectui64v,             void, (GLuint id, GLenum pname, GLuint64* params)) \
     _GLM_XMACRO(glInvalidateFramebuffer,          void, (GLenum target, GLsizei numAttachments, const GLenum* attachments))
 
 // generate GL function prototypes

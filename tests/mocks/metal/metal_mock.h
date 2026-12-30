@@ -148,7 +148,10 @@
     _MTLM_XMACRO(blitCommandEncoder) \
     _MTLM_XMACRO(copyFromBufferToBuffer) \
     _MTLM_XMACRO(copyFromBufferToTexture) \
-    _MTLM_XMACRO(copyFromTextureToTexture)
+    _MTLM_XMACRO(copyFromTextureToTexture) \
+    _MTLM_XMACRO(copyFromTextureToBuffer) \
+    _MTLM_XMACRO(generateMipmapsForTexture) \
+    _MTLM_XMACRO(waitUntilCompleted)
 
 typedef enum {
     METAL_MOCK_FUNC_INVALID = 0,

@@ -7,6 +7,9 @@
 
     Project URL: https://github.com/floooh/sokol
 
+    This is a modified version: https://github.com/Toddler-Boy/sokol
+    It adds mipmap generation, reading back images and measuring the GPU time.
+
     Example code: https://github.com/floooh/sokol-samples
 
     Do this:
@@ -2494,6 +2497,39 @@
 
     - sokol-gfx expects that the WebGPU device feature `float32-filterable` to *not* be
       enabled (since this would exclude all iOS devices)
+
+
+    ADDITIONS OF THIS FORK
+    ======================
+    --- to fill the mip levels of a render target from its top level, call
+        after the pass that rendered into it:
+
+            sg_generate_mipmaps(sg_image img)
+
+        The image must have .usage.color_attachment, more than one mipmap and a
+        pixel format that is renderable and filterable. An injected D3D11
+        texture must have been created with D3D11_RESOURCE_MISC_GENERATE_MIPS.
+        Backends: D3D11, Metal, GL, GLES3.
+
+    --- to read the pixels of one mip level of a 2D image, call outside a pass:
+
+            bool sg_read_image(sg_image img, int mip_level, void* dst, size_t dst_size)
+
+        The rows are tightly packed, in the image's pixel format, and start at
+        texture coordinate v = 0. This waits for the GPU, so it's meant for
+        screenshots and tests, not for every frame. Returns false if it failed.
+        Backends: D3D11, Metal, GL.
+
+    --- to measure how long the GPU works on a frame:
+
+            sg_enable_gpu_timing()
+            sg_disable_gpu_timing()
+            double sg_query_gpu_time_ms()
+
+        The time spans from the first sg_begin_pass() to sg_commit(), the result
+        is a few frames old and 0.0 until the first one is there. On Metal it's
+        the time of the frame's last command buffer, sg_read_image() starts a
+        new one. Backends: D3D11, Metal, GL.
 
 
     LICENSE
@@ -6078,6 +6114,30 @@ typedef struct sg_stats {
     _SG_LOGITEM_XMACRO(VALIDATE_COPYIMAGETOIMAGE_SRC_NUMSLICES_OVERFLOW, "sg_copy_image_to_image: desc.src.slice + desc.size.num_slices must be <= source number of slices in mip level") \
     _SG_LOGITEM_XMACRO(VALIDATE_COPYIMAGETOIMAGE_DST_NUMSLICES_OVERFLOW, "sg_copy_image_to_image: desc.dst.slice + desc.size.num_slices must be <= destination number of slices in mip level") \
     _SG_LOGITEM_XMACRO(VALIDATE_COPYIMAGETOIMAGE_SRC_TRANSIENT_MISSING, "sg_copy_image_to_image: src image has usage.write_transient but hasn't been written this frame (missing sg_write_image_transient call)") \
+    _SG_LOGITEM_XMACRO(GENERATE_MIPMAPS_IMAGE_ALIVE, "sg_generate_mipmaps: image no longer alive") \
+    _SG_LOGITEM_XMACRO(GENERATE_MIPMAPS_IMAGE_VALID, "sg_generate_mipmaps: image not in state SG_RESOURCESTATE_VALID") \
+    _SG_LOGITEM_XMACRO(GENERATE_MIPMAPS_NOT_SUPPORTED, "sg_generate_mipmaps: not supported by this backend") \
+    _SG_LOGITEM_XMACRO(READ_IMAGE_ALIVE, "sg_read_image: image no longer alive") \
+    _SG_LOGITEM_XMACRO(READ_IMAGE_VALID, "sg_read_image: image not in state SG_RESOURCESTATE_VALID") \
+    _SG_LOGITEM_XMACRO(READ_IMAGE_DST_SIZE, "sg_read_image: dst_size is too small for the mip level") \
+    _SG_LOGITEM_XMACRO(READ_IMAGE_NOT_SUPPORTED, "sg_read_image: not supported by this backend") \
+    _SG_LOGITEM_XMACRO(GPU_TIMING_NOT_SUPPORTED, "sg_enable_gpu_timing: not supported by this backend") \
+    _SG_LOGITEM_XMACRO(D3D11_GENERATE_MIPMAPS_PIXELFORMAT, "sg_generate_mipmaps: device can't generate mipmaps for this pixel format (d3d11)") \
+    _SG_LOGITEM_XMACRO(D3D11_CREATE_MIPMAPS_SRV_FAILED, "sg_generate_mipmaps: failed to create shader resource view (d3d11)") \
+    _SG_LOGITEM_XMACRO(D3D11_CREATE_READBACK_TEXTURE_FAILED, "sg_read_image: failed to create staging texture (d3d11)") \
+    _SG_LOGITEM_XMACRO(D3D11_MAP_READBACK_TEXTURE_FAILED, "sg_read_image: failed to map staging texture (d3d11)") \
+    _SG_LOGITEM_XMACRO(D3D11_CREATE_QUERY_FAILED, "sg_enable_gpu_timing: failed to create query (d3d11)") \
+    _SG_LOGITEM_XMACRO(METAL_CREATE_READBACK_BUFFER_FAILED, "sg_read_image: failed to create buffer (metal)") \
+    _SG_LOGITEM_XMACRO(METAL_READBACK_FAILED, "sg_read_image: command buffer failed (metal)") \
+    _SG_LOGITEM_XMACRO(VALIDATE_GENERATEMIPMAPS_INSIDE_PASS, "sg_generate_mipmaps: must not be called inside a pass") \
+    _SG_LOGITEM_XMACRO(VALIDATE_GENERATEMIPMAPS_COLOR_ATTACHMENT, "sg_generate_mipmaps: image must have .color_attachment usage") \
+    _SG_LOGITEM_XMACRO(VALIDATE_GENERATEMIPMAPS_NUM_MIPMAPS, "sg_generate_mipmaps: image must have more than one mipmap") \
+    _SG_LOGITEM_XMACRO(VALIDATE_GENERATEMIPMAPS_PIXELFORMAT, "sg_generate_mipmaps: pixel format must be renderable and filterable") \
+    _SG_LOGITEM_XMACRO(VALIDATE_READIMAGE_INSIDE_PASS, "sg_read_image: must not be called inside a pass") \
+    _SG_LOGITEM_XMACRO(VALIDATE_READIMAGE_2D, "sg_read_image: image must be SG_IMAGETYPE_2D") \
+    _SG_LOGITEM_XMACRO(VALIDATE_READIMAGE_MSAA, "sg_read_image: image cannot be multi-sampled") \
+    _SG_LOGITEM_XMACRO(VALIDATE_READIMAGE_PIXELFORMAT, "sg_read_image: pixel format cannot be compressed or a depth format") \
+    _SG_LOGITEM_XMACRO(VALIDATE_READIMAGE_MIPLEVEL, "sg_read_image: mip_level must be >= 0 and less than the number of mipmaps") \
     _SG_LOGITEM_XMACRO(VALIDATION_FAILED, "validation layer checks failed") \
 
 #define _SG_LOGITEM_XMACRO(item,msg) SG_LOGITEM_##item,
@@ -6473,6 +6533,13 @@ SOKOL_GFX_API_DECL void sg_enable_stats(void);
 SOKOL_GFX_API_DECL void sg_disable_stats(void);
 SOKOL_GFX_API_DECL bool sg_stats_enabled(void);
 SOKOL_GFX_API_DECL sg_stats sg_query_stats(void);
+
+// additions of this fork, see 'ADDITIONS OF THIS FORK' in the documentation header
+SOKOL_GFX_API_DECL void sg_generate_mipmaps(sg_image img);
+SOKOL_GFX_API_DECL bool sg_read_image(sg_image img, int mip_level, void* dst, size_t dst_size);
+SOKOL_GFX_API_DECL void sg_enable_gpu_timing(void);
+SOKOL_GFX_API_DECL void sg_disable_gpu_timing(void);
+SOKOL_GFX_API_DECL double sg_query_gpu_time_ms(void);
 
 /* Backend-specific structs and functions, these may come in handy for mixing
    sokol-gfx rendering with 'native backend' rendering functions.
@@ -7258,6 +7325,10 @@ inline void sg_copy_image_to_image(const sg_copy_image_to_image_desc& desc) { re
         #define GL_DRAW_INDIRECT_BUFFER 0x8F3F
         #define GL_DISPATCH_INDIRECT_BUFFER 0x90EE
         #define GL_DEPTH_COMPONENT16 0x81A5
+        #define GL_PACK_ALIGNMENT 0x0D05
+        #define GL_TIME_ELAPSED 0x88BF
+        #define GL_QUERY_RESULT 0x8866
+        #define GL_QUERY_RESULT_AVAILABLE 0x8867
     #endif
 
     #ifndef GL_UNSIGNED_INT_2_10_10_10_REV
@@ -7486,6 +7557,7 @@ enum {
     _SG_DEFAULT_VK_TRANSIENT_STAGING_SIZE = (16 * 1024 * 1024),
     _SG_DEFAULT_VK_DESCRIPTOR_BUFFER_SIZE = (16 * 1024 * 1024),
     _SG_MAX_MIPMAPS = 16,
+    _SG_GPU_TIMING_SLOTS = 4,   // frames the GPU can be behind before a measurement is skipped
     _SG_MAX_STORAGEBUFFER_BINDINGS_PER_STAGE = SG_MAX_VIEW_BINDSLOTS,
     _SG_MAX_STORAGEIMAGE_BINDINGS_PER_STAGE = SG_MAX_VIEW_BINDSLOTS,
     _SG_MAX_TEXTURE_BINDINGS_PER_STAGE = SG_MAX_VIEW_BINDSLOTS,
@@ -7843,6 +7915,10 @@ typedef struct {
     sg_store_action color_store_actions[SG_MAX_COLOR_ATTACHMENTS];
     sg_store_action depth_store_action;
     sg_store_action stencil_store_action;
+    struct {
+        GLuint queries[_SG_GPU_TIMING_SLOTS];
+        bool pending[_SG_GPU_TIMING_SLOTS]; // result not fetched yet
+    } gpu_timing;
     #if _SOKOL_USE_WIN32_GL_LOADER
     HINSTANCE opengl32_dll;
     #endif
@@ -7868,6 +7944,7 @@ typedef struct _sg_image_s {
         ID3D11Texture2D* tex2d;
         ID3D11Texture3D* tex3d;
         ID3D11Resource* res;    // either tex2d or tex3d
+        ID3D11ShaderResourceView* mips_srv; // only if sg_generate_mipmaps() was called
     } d3d11;
 } _sg_d3d11_image_t;
 typedef _sg_d3d11_image_t _sg_image_t;
@@ -7944,7 +8021,15 @@ typedef struct _sg_view_s {
 typedef _sg_d3d11_view_t _sg_view_t;
 
 typedef struct {
+    ID3D11Query* disjoint;
+    ID3D11Query* start;
+    ID3D11Query* stop;
+    bool pending;   // result not fetched yet
+} _sg_d3d11_gpu_timing_t;
+
+typedef struct {
     bool valid;
+    _sg_d3d11_gpu_timing_t gpu_timing[_SG_GPU_TIMING_SLOTS];
     ID3D11Device* dev;
     ID3D11DeviceContext* ctx;
     struct {
@@ -8139,6 +8224,7 @@ typedef struct {
     id<MTLBlitCommandEncoder> blit_cmd_encoder;
     id<CAMetalDrawable> cur_drawable;
     id<MTLBuffer> uniform_buffers[SG_NUM_INFLIGHT_FRAMES];
+    uint64_t gpu_time_ns;   // written on Metal's thread, only access via __atomic builtins
 } _sg_mtl_backend_t;
 
 #elif defined(SOKOL_WGPU)
@@ -8645,6 +8731,12 @@ typedef struct {
     _sg_pixelformat_info_t formats[_SG_PIXELFORMAT_NUM];
     bool stats_enabled;
     sg_stats stats;
+    struct {
+        bool enabled;
+        bool in_frame;      // a measurement was started in the current frame
+        int slot;           // slot of the current frame
+        uint64_t time_ns;   // time of the last frame the GPU has finished
+    } gpu_timing;
     #if defined(_SOKOL_ANY_GL)
     _sg_gl_backend_t gl;
     #elif defined(SOKOL_METAL)
@@ -10778,6 +10870,14 @@ _SOKOL_PRIVATE void _sg_dummy_copy_image_to_image(_sg_image_t* src_img, _sg_imag
     _SG_XMACRO(glDrawArraysIndirect,              void, (GLenum mode, const void* indirect)) \
     _SG_XMACRO(glDrawElementsIndirect,            void, (GLenum mode, GLenum type, const void* indirect)) \
     _SG_XMACRO(glDispatchComputeIndirect,         void, (GLintptr indirect)) \
+    _SG_XMACRO(glGenerateMipmap,                  void, (GLenum target)) \
+    _SG_XMACRO(glGetTexImage,                     void, (GLenum target, GLint level, GLenum format, GLenum type, void* pixels)) \
+    _SG_XMACRO(glGenQueries,                      void, (GLsizei n, GLuint* ids)) \
+    _SG_XMACRO(glDeleteQueries,                   void, (GLsizei n, const GLuint* ids)) \
+    _SG_XMACRO(glBeginQuery,                      void, (GLenum target, GLuint id)) \
+    _SG_XMACRO(glEndQuery,                        void, (GLenum target)) \
+    _SG_XMACRO(glGetQueryObjectiv,                void, (GLuint id, GLenum pname, GLint* params)) \
+    _SG_XMACRO(glGetQueryObjectui64v,             void, (GLuint id, GLenum pname, GLuint64* params)) \
 
 // generate GL function pointer typedefs
 #define _SG_XMACRO(name, ret, args) typedef ret (GL_APIENTRY* PFN_ ## name) args;
@@ -12314,6 +12414,11 @@ _SOKOL_PRIVATE void _sg_gl_discard_backend(void) {
     if (_sg.gl.copy_dst_fb) {
         glDeleteFramebuffers(1, &_sg.gl.copy_dst_fb);
     }
+    #if defined(SOKOL_GLCORE)
+    if (_sg.gl.gpu_timing.queries[0]) {
+        glDeleteQueries(_SG_GPU_TIMING_SLOTS, _sg.gl.gpu_timing.queries);
+    }
+    #endif
     if (_sg.gl.vao) {
         glDeleteVertexArrays(1, &_sg.gl.vao);
     }
@@ -14368,6 +14473,88 @@ _SOKOL_PRIVATE void _sg_gl_copy_image_to_image(_sg_image_t* src_img, _sg_image_t
     _SG_GL_CHECK_ERROR();
 }
 
+_SOKOL_PRIVATE void _sg_gl_generate_mipmaps(_sg_image_t* img) {
+    SOKOL_ASSERT(img);
+    _SG_GL_CHECK_ERROR();
+    #if defined(_SOKOL_GL_HAS_COMPUTE)
+    if (img->cmn.usage.storage_image) {
+        glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT|GL_TEXTURE_UPDATE_BARRIER_BIT|GL_FRAMEBUFFER_BARRIER_BIT);
+    }
+    #endif
+    _sg_gl_cache_store_texture_sampler_binding(0);
+    _sg_gl_cache_bind_texture_sampler(0, img->gl.target, img->gl.tex[img->cmn.active_slot], 0);
+    glGenerateMipmap(img->gl.target);
+    _sg_gl_cache_restore_texture_sampler_binding(0);
+    _SG_GL_CHECK_ERROR();
+}
+
+#if defined(SOKOL_GLCORE)
+_SOKOL_PRIVATE bool _sg_gl_read_image(_sg_image_t* img, int mip_level, void* dst, size_t size) {
+    SOKOL_ASSERT(img && dst && (size > 0));
+    _SOKOL_UNUSED(size);
+    _SG_GL_CHECK_ERROR();
+    #if defined(_SOKOL_GL_HAS_COMPUTE)
+    if (img->cmn.usage.storage_image) {
+        glMemoryBarrier(GL_TEXTURE_UPDATE_BARRIER_BIT);
+    }
+    #endif
+    const GLenum gl_fmt = _sg_gl_teximage_format(img->cmn.pixel_format);
+    const GLenum gl_type = _sg_gl_teximage_type(img->cmn.pixel_format);
+    _sg_gl_cache_store_texture_sampler_binding(0);
+    _sg_gl_cache_bind_texture_sampler(0, img->gl.target, img->gl.tex[img->cmn.active_slot], 0);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glGetTexImage(img->gl.target, mip_level, gl_fmt, gl_type, dst);
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    _sg_gl_cache_restore_texture_sampler_binding(0);
+    _SG_GL_CHECK_ERROR();
+    return true;
+}
+
+_SOKOL_PRIVATE bool _sg_gl_gpu_timing_setup(void) {
+    if (0 == _sg.gl.gpu_timing.queries[0]) {
+        glGenQueries(_SG_GPU_TIMING_SLOTS, _sg.gl.gpu_timing.queries);
+        _SG_GL_CHECK_ERROR();
+    }
+    return true;
+}
+
+// the GPU runs behind the CPU, so a frame's time can only be fetched in a later frame
+_SOKOL_PRIVATE void _sg_gl_gpu_timing_collect(void) {
+    for (int i = 0; i < _SG_GPU_TIMING_SLOTS; i++) {
+        // the current slot is the oldest one
+        const int slot = (_sg.gpu_timing.slot + i) % _SG_GPU_TIMING_SLOTS;
+        if (!_sg.gl.gpu_timing.pending[slot]) {
+            continue;
+        }
+        GLint available = 0;
+        glGetQueryObjectiv(_sg.gl.gpu_timing.queries[slot], GL_QUERY_RESULT_AVAILABLE, &available);
+        if (!available) {
+            return;
+        }
+        GLuint64 time_ns = 0;
+        glGetQueryObjectui64v(_sg.gl.gpu_timing.queries[slot], GL_QUERY_RESULT, &time_ns);
+        _sg.gl.gpu_timing.pending[slot] = false;
+        _sg.gpu_timing.time_ns = (uint64_t)time_ns;
+    }
+}
+
+_SOKOL_PRIVATE bool _sg_gl_gpu_timing_begin(void) {
+    _sg_gl_gpu_timing_collect();
+    if (_sg.gl.gpu_timing.pending[_sg.gpu_timing.slot]) {
+        return false;
+    }
+    glBeginQuery(GL_TIME_ELAPSED, _sg.gl.gpu_timing.queries[_sg.gpu_timing.slot]);
+    _SG_GL_CHECK_ERROR();
+    return true;
+}
+
+_SOKOL_PRIVATE void _sg_gl_gpu_timing_end(void) {
+    glEndQuery(GL_TIME_ELAPSED);
+    _sg.gl.gpu_timing.pending[_sg.gpu_timing.slot] = true;
+    _SG_GL_CHECK_ERROR();
+}
+#endif // SOKOL_GLCORE
+
 // >>d3d11 backend
 #elif defined(SOKOL_D3D11)
 
@@ -14871,6 +15058,46 @@ static inline void _sg_d3d11_Unmap(ID3D11DeviceContext* self, ID3D11Resource* pR
     #endif
 }
 
+static inline void _sg_d3d11_GenerateMips(ID3D11DeviceContext* self, ID3D11ShaderResourceView* pShaderResourceView) {
+    #if defined(__cplusplus)
+        self->GenerateMips(pShaderResourceView);
+    #else
+        self->lpVtbl->GenerateMips(self, pShaderResourceView);
+    #endif
+}
+
+static inline HRESULT _sg_d3d11_CreateQuery(ID3D11Device* self, const D3D11_QUERY_DESC* pQueryDesc, ID3D11Query** ppQuery) {
+    #if defined(__cplusplus)
+        return self->CreateQuery(pQueryDesc, ppQuery);
+    #else
+        return self->lpVtbl->CreateQuery(self, pQueryDesc, ppQuery);
+    #endif
+}
+
+static inline void _sg_d3d11_Begin(ID3D11DeviceContext* self, ID3D11Query* pQuery) {
+    #if defined(__cplusplus)
+        self->Begin(pQuery);
+    #else
+        self->lpVtbl->Begin(self, (ID3D11Asynchronous*)pQuery);
+    #endif
+}
+
+static inline void _sg_d3d11_End(ID3D11DeviceContext* self, ID3D11Query* pQuery) {
+    #if defined(__cplusplus)
+        self->End(pQuery);
+    #else
+        self->lpVtbl->End(self, (ID3D11Asynchronous*)pQuery);
+    #endif
+}
+
+static inline HRESULT _sg_d3d11_GetData(ID3D11DeviceContext* self, ID3D11Query* pQuery, void* pData, UINT DataSize, UINT GetDataFlags) {
+    #if defined(__cplusplus)
+        return self->GetData(pQuery, pData, DataSize, GetDataFlags);
+    #else
+        return self->lpVtbl->GetData(self, (ID3D11Asynchronous*)pQuery, pData, DataSize, GetDataFlags);
+    #endif
+}
+
 static inline void _sg_d3d11_ClearState(ID3D11DeviceContext* self) {
     #if defined(__cplusplus)
         self->ClearState();
@@ -15358,8 +15585,11 @@ _SOKOL_PRIVATE void _sg_d3d11_setup_backend(const sg_desc* desc) {
     }
 }
 
+_SOKOL_PRIVATE void _sg_d3d11_gpu_timing_discard(void);
+
 _SOKOL_PRIVATE void _sg_d3d11_discard_backend(void) {
     SOKOL_ASSERT(_sg.d3d11.valid);
+    _sg_d3d11_gpu_timing_discard();
     _sg.d3d11.valid = false;
 }
 
@@ -15454,6 +15684,15 @@ _SOKOL_PRIVATE void _sg_d3d11_fill_image_subres_data(const _sg_image_t* img, con
     SOKOL_ASSERT(mip_offset == data->size);
 }
 
+_SOKOL_PRIVATE bool _sg_d3d11_can_generate_mipmaps(const _sg_image_t* img) {
+    if (!img->cmn.usage.color_attachment || (img->cmn.num_mipmaps <= 1)) {
+        return false;
+    }
+    UINT caps = 0;
+    const HRESULT hr = _sg_d3d11_CheckFormatSupport(_sg.d3d11.dev, _sg_d3d11_srv_pixel_format(img->cmn.pixel_format), &caps);
+    return SUCCEEDED(hr) && (0 != (caps & D3D11_FORMAT_SUPPORT_MIP_AUTOGEN));
+}
+
 _SOKOL_PRIVATE sg_resource_state _sg_d3d11_create_image(_sg_image_t* img, const sg_image_desc* desc) {
     SOKOL_ASSERT(img && desc);
     SOKOL_ASSERT((0 == img->d3d11.tex2d) && (0 == img->d3d11.tex3d) && (0 == img->d3d11.res));
@@ -15494,6 +15733,7 @@ _SOKOL_PRIVATE sg_resource_state _sg_d3d11_create_image(_sg_image_t* img, const 
             d3d11_tex_desc.SampleDesc.Count = (UINT)img->cmn.sample_count;
             d3d11_tex_desc.SampleDesc.Quality = (UINT) (msaa ? D3D11_STANDARD_MULTISAMPLE_PATTERN : 0);
             d3d11_tex_desc.MiscFlags = (img->cmn.type == SG_IMAGETYPE_CUBE) ? D3D11_RESOURCE_MISC_TEXTURECUBE : 0;
+            d3d11_tex_desc.MiscFlags |= _sg_d3d11_can_generate_mipmaps(img) ? D3D11_RESOURCE_MISC_GENERATE_MIPS : 0;
             hr = _sg_d3d11_CreateTexture2D(_sg.d3d11.dev, &d3d11_tex_desc, init_data, &img->d3d11.tex2d);
             if (!(SUCCEEDED(hr) && img->d3d11.tex2d)) {
                 _SG_ERROR(D3D11_CREATE_2D_TEXTURE_FAILED);
@@ -15520,6 +15760,7 @@ _SOKOL_PRIVATE sg_resource_state _sg_d3d11_create_image(_sg_image_t* img, const 
             d3d11_tex_desc.BindFlags = _sg_d3d11_image_bind_flags(&img->cmn.usage);
             d3d11_tex_desc.Usage = _sg_d3d11_image_usage(&img->cmn.usage);
             d3d11_tex_desc.CPUAccessFlags = _sg_d3d11_image_cpu_access_flags(&img->cmn.usage);
+            d3d11_tex_desc.MiscFlags = _sg_d3d11_can_generate_mipmaps(img) ? D3D11_RESOURCE_MISC_GENERATE_MIPS : 0;
             if (img->d3d11.format == DXGI_FORMAT_UNKNOWN) {
                 _SG_ERROR(D3D11_CREATE_3D_TEXTURE_UNSUPPORTED_PIXEL_FORMAT);
                 return SG_RESOURCESTATE_FAILED;
@@ -15540,6 +15781,9 @@ _SOKOL_PRIVATE sg_resource_state _sg_d3d11_create_image(_sg_image_t* img, const 
 
 _SOKOL_PRIVATE void _sg_d3d11_discard_image(_sg_image_t* img) {
     SOKOL_ASSERT(img);
+    if (img->d3d11.mips_srv) {
+        _sg_d3d11_Release(img->d3d11.mips_srv);
+    }
     if (img->d3d11.tex2d) {
         _sg_d3d11_Release(img->d3d11.tex2d);
     }
@@ -17040,6 +17284,179 @@ _SOKOL_PRIVATE void _sg_d3d11_copy_image_to_image(_sg_image_t* src_img, _sg_imag
     }
 }
 
+// GenerateMips needs a view on all mip levels, it's created on first use and lives as long as the image
+_SOKOL_PRIVATE bool _sg_d3d11_create_mips_srv(_sg_image_t* img) {
+    if (!_sg_d3d11_can_generate_mipmaps(img)) {
+        _SG_ERROR(D3D11_GENERATE_MIPMAPS_PIXELFORMAT);
+        return false;
+    }
+    const UINT num_mips = (UINT)img->cmn.num_mipmaps;
+    _SG_STRUCT(D3D11_SHADER_RESOURCE_VIEW_DESC, d3d11_srv_desc);
+    d3d11_srv_desc.Format = _sg_d3d11_srv_pixel_format(img->cmn.pixel_format);
+    switch (img->cmn.type) {
+        case SG_IMAGETYPE_2D:
+            d3d11_srv_desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+            d3d11_srv_desc.Texture2D.MipLevels = num_mips;
+            break;
+        case SG_IMAGETYPE_CUBE:
+            d3d11_srv_desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBE;
+            d3d11_srv_desc.TextureCube.MipLevels = num_mips;
+            break;
+        case SG_IMAGETYPE_ARRAY:
+            d3d11_srv_desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
+            d3d11_srv_desc.Texture2DArray.MipLevels = num_mips;
+            d3d11_srv_desc.Texture2DArray.ArraySize = (UINT)img->cmn.num_slices;
+            break;
+        case SG_IMAGETYPE_3D:
+            d3d11_srv_desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE3D;
+            d3d11_srv_desc.Texture3D.MipLevels = num_mips;
+            break;
+        default: SOKOL_UNREACHABLE; break;
+    }
+    const HRESULT hr = _sg_d3d11_CreateShaderResourceView(_sg.d3d11.dev, img->d3d11.res, &d3d11_srv_desc, &img->d3d11.mips_srv);
+    if (!(SUCCEEDED(hr) && img->d3d11.mips_srv)) {
+        _SG_ERROR(D3D11_CREATE_MIPMAPS_SRV_FAILED);
+        return false;
+    }
+    return true;
+}
+
+_SOKOL_PRIVATE void _sg_d3d11_generate_mipmaps(_sg_image_t* img) {
+    SOKOL_ASSERT(_sg.d3d11.ctx);
+    SOKOL_ASSERT(img && img->d3d11.res);
+    if (img->d3d11.mips_srv || _sg_d3d11_create_mips_srv(img)) {
+        _sg_d3d11_GenerateMips(_sg.d3d11.ctx, img->d3d11.mips_srv);
+    }
+}
+
+_SOKOL_PRIVATE bool _sg_d3d11_read_image(_sg_image_t* img, int mip_level, void* dst, size_t size) {
+    SOKOL_ASSERT(_sg.d3d11.ctx);
+    SOKOL_ASSERT(img && img->d3d11.res);
+    SOKOL_ASSERT(dst && (size > 0));
+    _SOKOL_UNUSED(size);
+    const int width = _sg_miplevel_dim(img->cmn.width, mip_level);
+    const int height = _sg_miplevel_dim(img->cmn.height, mip_level);
+    _SG_STRUCT(D3D11_TEXTURE2D_DESC, d3d11_tex_desc);
+    d3d11_tex_desc.Width = (UINT)width;
+    d3d11_tex_desc.Height = (UINT)height;
+    d3d11_tex_desc.MipLevels = 1;
+    d3d11_tex_desc.ArraySize = 1;
+    d3d11_tex_desc.Format = img->d3d11.format;
+    d3d11_tex_desc.SampleDesc.Count = 1;
+    d3d11_tex_desc.Usage = D3D11_USAGE_STAGING;
+    d3d11_tex_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    ID3D11Texture2D* d3d11_tex = 0;
+    HRESULT hr = _sg_d3d11_CreateTexture2D(_sg.d3d11.dev, &d3d11_tex_desc, 0, &d3d11_tex);
+    if (!(SUCCEEDED(hr) && d3d11_tex)) {
+        _SG_ERROR(D3D11_CREATE_READBACK_TEXTURE_FAILED);
+        return false;
+    }
+    ID3D11Resource* d3d11_res = (ID3D11Resource*)d3d11_tex;
+    const UINT src_subres = _sg_d3d11_calcsubresource((UINT)mip_level, 0, (UINT)img->cmn.num_mipmaps);
+    _sg_d3d11_CopySubresourceRegion(_sg.d3d11.ctx, d3d11_res, 0, 0, 0, 0, img->d3d11.res, src_subres, 0);
+    _sg_stats_inc(d3d11.num_copy_subresource_region);
+    D3D11_MAPPED_SUBRESOURCE d3d11_msr;
+    hr = _sg_d3d11_Map(_sg.d3d11.ctx, d3d11_res, 0, D3D11_MAP_READ, 0, &d3d11_msr);
+    _sg_stats_inc(d3d11.num_map);
+    if (SUCCEEDED(hr)) {
+        const size_t row_pitch = (size_t)_sg_row_pitch(img->cmn.pixel_format, width, 1);
+        const uint8_t* src_ptr = (const uint8_t*)d3d11_msr.pData;
+        uint8_t* dst_ptr = (uint8_t*)dst;
+        for (int row = 0; row < height; row++) {
+            memcpy(dst_ptr, src_ptr, row_pitch);
+            src_ptr += d3d11_msr.RowPitch;
+            dst_ptr += row_pitch;
+        }
+        _sg_d3d11_Unmap(_sg.d3d11.ctx, d3d11_res, 0);
+        _sg_stats_inc(d3d11.num_unmap);
+    } else {
+        _SG_ERROR(D3D11_MAP_READBACK_TEXTURE_FAILED);
+    }
+    _sg_d3d11_Release(d3d11_tex);
+    return SUCCEEDED(hr);
+}
+
+_SOKOL_PRIVATE void _sg_d3d11_gpu_timing_discard(void) {
+    for (int i = 0; i < _SG_GPU_TIMING_SLOTS; i++) {
+        _sg_d3d11_gpu_timing_t* timing = &_sg.d3d11.gpu_timing[i];
+        if (timing->disjoint) {
+            _sg_d3d11_Release(timing->disjoint);
+        }
+        if (timing->start) {
+            _sg_d3d11_Release(timing->start);
+        }
+        if (timing->stop) {
+            _sg_d3d11_Release(timing->stop);
+        }
+        _sg_clear(timing, sizeof(_sg_d3d11_gpu_timing_t));
+    }
+}
+
+_SOKOL_PRIVATE bool _sg_d3d11_gpu_timing_setup(void) {
+    if (_sg.d3d11.gpu_timing[0].disjoint) {
+        return true;
+    }
+    _SG_STRUCT(D3D11_QUERY_DESC, disjoint_desc);
+    disjoint_desc.Query = D3D11_QUERY_TIMESTAMP_DISJOINT;
+    _SG_STRUCT(D3D11_QUERY_DESC, timestamp_desc);
+    timestamp_desc.Query = D3D11_QUERY_TIMESTAMP;
+    for (int i = 0; i < _SG_GPU_TIMING_SLOTS; i++) {
+        _sg_d3d11_gpu_timing_t* timing = &_sg.d3d11.gpu_timing[i];
+        if (FAILED(_sg_d3d11_CreateQuery(_sg.d3d11.dev, &disjoint_desc, &timing->disjoint)) ||
+            FAILED(_sg_d3d11_CreateQuery(_sg.d3d11.dev, &timestamp_desc, &timing->start)) ||
+            FAILED(_sg_d3d11_CreateQuery(_sg.d3d11.dev, &timestamp_desc, &timing->stop)))
+        {
+            _SG_ERROR(D3D11_CREATE_QUERY_FAILED);
+            _sg_d3d11_gpu_timing_discard();
+            return false;
+        }
+    }
+    return true;
+}
+
+// the GPU runs behind the CPU, so a frame's time can only be fetched in a later frame
+_SOKOL_PRIVATE void _sg_d3d11_gpu_timing_collect(void) {
+    for (int i = 0; i < _SG_GPU_TIMING_SLOTS; i++) {
+        // the current slot is the oldest one
+        _sg_d3d11_gpu_timing_t* timing = &_sg.d3d11.gpu_timing[(_sg.gpu_timing.slot + i) % _SG_GPU_TIMING_SLOTS];
+        if (!timing->pending) {
+            continue;
+        }
+        const UINT flags = D3D11_ASYNC_GETDATA_DONOTFLUSH;
+        _SG_STRUCT(D3D11_QUERY_DATA_TIMESTAMP_DISJOINT, disjoint);
+        UINT64 start = 0;
+        UINT64 stop = 0;
+        if ((S_OK != _sg_d3d11_GetData(_sg.d3d11.ctx, timing->disjoint, &disjoint, sizeof(disjoint), flags)) ||
+            (S_OK != _sg_d3d11_GetData(_sg.d3d11.ctx, timing->start, &start, sizeof(start), flags)) ||
+            (S_OK != _sg_d3d11_GetData(_sg.d3d11.ctx, timing->stop, &stop, sizeof(stop), flags)))
+        {
+            return;
+        }
+        timing->pending = false;
+        if (!disjoint.Disjoint && (disjoint.Frequency > 0) && (stop >= start)) {
+            _sg.gpu_timing.time_ns = (uint64_t)((double)(stop - start) * 1000000000.0 / (double)disjoint.Frequency);
+        }
+    }
+}
+
+_SOKOL_PRIVATE bool _sg_d3d11_gpu_timing_begin(void) {
+    _sg_d3d11_gpu_timing_collect();
+    _sg_d3d11_gpu_timing_t* timing = &_sg.d3d11.gpu_timing[_sg.gpu_timing.slot];
+    if (timing->pending) {
+        return false;
+    }
+    _sg_d3d11_Begin(_sg.d3d11.ctx, timing->disjoint);
+    _sg_d3d11_End(_sg.d3d11.ctx, timing->start);
+    return true;
+}
+
+_SOKOL_PRIVATE void _sg_d3d11_gpu_timing_end(void) {
+    _sg_d3d11_gpu_timing_t* timing = &_sg.d3d11.gpu_timing[_sg.gpu_timing.slot];
+    _sg_d3d11_End(_sg.d3d11.ctx, timing->stop);
+    _sg_d3d11_End(_sg.d3d11.ctx, timing->disjoint);
+    timing->pending = true;
+}
+
 // >>metal backend
 #elif defined(SOKOL_METAL)
 #pragma clang diagnostic push
@@ -17778,7 +18195,10 @@ _SOKOL_PRIVATE void _sg_mtl_acquire_cmd_buffer(void) {
         [_sg.mtl.cmd_buffer enqueue];
         [_sg.mtl.cmd_buffer addCompletedHandler:^(id<MTLCommandBuffer> cmd_buf) {
             // NOTE: this code is called on a different thread!
-            _SOKOL_UNUSED(cmd_buf);
+            if (@available(macOS 10.15, iOS 10.3, *)) {
+                const uint64_t gpu_time_ns = (uint64_t)(([cmd_buf GPUEndTime] - [cmd_buf GPUStartTime]) * 1000000000.0);
+                __atomic_store_n(&_sg.mtl.gpu_time_ns, gpu_time_ns, __ATOMIC_RELAXED);
+            }
             dispatch_semaphore_signal(_sg.mtl.sem);
         }];
     }
@@ -19552,6 +19972,53 @@ _SOKOL_PRIVATE void _sg_mtl_copy_image_to_image(_sg_image_t* src_img, _sg_image_
             destinationLevel:(NSUInteger)desc->dst.mip_level
             destinationOrigin:mtl_dst_origin];
     }
+}
+
+_SOKOL_PRIVATE void _sg_mtl_generate_mipmaps(_sg_image_t* img) {
+    SOKOL_ASSERT(img);
+    _sg_mtl_acquire_cmd_buffer();
+    _sg_mtl_acquire_blit_cmd_encoder();
+    __unsafe_unretained id<MTLTexture> mtl_tex = _sg_mtl_id(img->mtl.tex[img->cmn.active_slot]);
+    [_sg.mtl.blit_cmd_encoder generateMipmapsForTexture:mtl_tex];
+}
+
+_SOKOL_PRIVATE bool _sg_mtl_read_image(_sg_image_t* img, int mip_level, void* dst, size_t size) {
+    SOKOL_ASSERT(img && dst && (size > 0));
+    const int width = _sg_miplevel_dim(img->cmn.width, mip_level);
+    const int height = _sg_miplevel_dim(img->cmn.height, mip_level);
+    id<MTLBuffer> mtl_buf = [_sg.mtl.device newBufferWithLength:(NSUInteger)size options:MTLResourceStorageModeShared];
+    if (nil == mtl_buf) {
+        _SG_ERROR(METAL_CREATE_READBACK_BUFFER_FAILED);
+        return false;
+    }
+    _sg_mtl_acquire_cmd_buffer();
+    _sg_mtl_acquire_blit_cmd_encoder();
+    __unsafe_unretained id<MTLTexture> mtl_tex = _sg_mtl_id(img->mtl.tex[img->cmn.active_slot]);
+    [_sg.mtl.blit_cmd_encoder copyFromTexture:mtl_tex
+        sourceSlice:0
+        sourceLevel:(NSUInteger)mip_level
+        sourceOrigin:MTLOriginMake(0, 0, 0)
+        sourceSize:MTLSizeMake((NSUInteger)width, (NSUInteger)height, 1)
+        toBuffer:mtl_buf
+        destinationOffset:0
+        destinationBytesPerRow:(NSUInteger)_sg_row_pitch(img->cmn.pixel_format, width, 1)
+        destinationBytesPerImage:(NSUInteger)size];
+    _sg_mtl_finish_blit_cmd_encoder();
+
+    // the rest of the frame continues in a new command buffer
+    id<MTLCommandBuffer> cmd_buffer = _sg.mtl.cmd_buffer;
+    [cmd_buffer commit];
+    [cmd_buffer waitUntilCompleted];
+    _sg.mtl.cmd_buffer = nil;
+
+    const bool completed = [cmd_buffer status] == MTLCommandBufferStatusCompleted;
+    if (completed) {
+        memcpy(dst, [mtl_buf contents], size);
+    } else {
+        _SG_ERROR(METAL_READBACK_FAILED);
+    }
+    _SG_OBJC_RELEASE(mtl_buf);
+    return completed;
 }
 
 _SOKOL_PRIVATE void _sg_mtl_push_debug_group(const char* name) {
@@ -26242,6 +26709,85 @@ static inline void _sg_pop_debug_group(void) {
     #endif
 }
 
+static inline void _sg_generate_mipmaps(_sg_image_t* img) {
+    #if defined(_SOKOL_ANY_GL)
+    _sg_gl_generate_mipmaps(img);
+    #elif defined(SOKOL_METAL)
+    _sg_mtl_generate_mipmaps(img);
+    #elif defined(SOKOL_D3D11)
+    _sg_d3d11_generate_mipmaps(img);
+    #elif defined(SOKOL_DUMMY_BACKEND)
+    _SOKOL_UNUSED(img);
+    #else
+    _SOKOL_UNUSED(img);
+    _SG_ERROR(GENERATE_MIPMAPS_NOT_SUPPORTED);
+    #endif
+}
+
+static inline bool _sg_read_image(_sg_image_t* img, int mip_level, void* dst, size_t size) {
+    #if defined(SOKOL_GLCORE)
+    return _sg_gl_read_image(img, mip_level, dst, size);
+    #elif defined(SOKOL_METAL)
+    return _sg_mtl_read_image(img, mip_level, dst, size);
+    #elif defined(SOKOL_D3D11)
+    return _sg_d3d11_read_image(img, mip_level, dst, size);
+    #elif defined(SOKOL_DUMMY_BACKEND)
+    _SOKOL_UNUSED(img && mip_level);
+    _sg_clear(dst, size);
+    return true;
+    #else
+    _SOKOL_UNUSED(img && mip_level && dst && size);
+    _SG_ERROR(READ_IMAGE_NOT_SUPPORTED);
+    return false;
+    #endif
+}
+
+static inline bool _sg_gpu_timing_setup(void) {
+    #if defined(SOKOL_GLCORE)
+    return _sg_gl_gpu_timing_setup();
+    #elif defined(SOKOL_D3D11)
+    return _sg_d3d11_gpu_timing_setup();
+    #elif defined(SOKOL_METAL) || defined(SOKOL_DUMMY_BACKEND)
+    return true;
+    #else
+    _SG_ERROR(GPU_TIMING_NOT_SUPPORTED);
+    return false;
+    #endif
+}
+
+static inline uint64_t _sg_gpu_timing_ns(void) {
+    #if defined(SOKOL_METAL)
+    return __atomic_load_n(&_sg.mtl.gpu_time_ns, __ATOMIC_RELAXED);
+    #else
+    return _sg.gpu_timing.time_ns;
+    #endif
+}
+
+// called at the start of each pass, only the first one in a frame starts the measurement
+static inline void _sg_gpu_timing_begin_frame(void) {
+    if (!_sg.gpu_timing.enabled || _sg.gpu_timing.in_frame) {
+        return;
+    }
+    #if defined(SOKOL_GLCORE)
+    _sg.gpu_timing.in_frame = _sg_gl_gpu_timing_begin();
+    #elif defined(SOKOL_D3D11)
+    _sg.gpu_timing.in_frame = _sg_d3d11_gpu_timing_begin();
+    #endif
+}
+
+static inline void _sg_gpu_timing_end_frame(void) {
+    if (!_sg.gpu_timing.in_frame) {
+        return;
+    }
+    #if defined(SOKOL_GLCORE)
+    _sg_gl_gpu_timing_end();
+    #elif defined(SOKOL_D3D11)
+    _sg_d3d11_gpu_timing_end();
+    #endif
+    _sg.gpu_timing.in_frame = false;
+    _sg.gpu_timing.slot = (_sg.gpu_timing.slot + 1) % _SG_GPU_TIMING_SLOTS;
+}
+
 // >>validation
 #if defined(SOKOL_DEBUG)
 _SOKOL_PRIVATE void _sg_validate_begin(void) {
@@ -28198,6 +28744,45 @@ _SOKOL_PRIVATE bool _sg_validate_copy_buffer_to_image(_sg_buffer_t* src_buf, con
     #endif
 }
 
+_SOKOL_PRIVATE bool _sg_validate_generate_mipmaps(const _sg_image_t* img) {
+    #if !defined(SOKOL_DEBUG)
+        _SOKOL_UNUSED(img);
+        return true;
+    #else
+        if (_sg.desc.disable_validation) {
+            return true;
+        }
+        SOKOL_ASSERT(img);
+        const _sg_pixelformat_info_t* fmt_info = &_sg.formats[img->cmn.pixel_format];
+        _sg_validate_begin();
+        _SG_VALIDATE(!_sg.cur_pass.in_pass, VALIDATE_GENERATEMIPMAPS_INSIDE_PASS);
+        _SG_VALIDATE(img->cmn.usage.color_attachment, VALIDATE_GENERATEMIPMAPS_COLOR_ATTACHMENT);
+        _SG_VALIDATE(img->cmn.num_mipmaps > 1, VALIDATE_GENERATEMIPMAPS_NUM_MIPMAPS);
+        _SG_VALIDATE(fmt_info->render && fmt_info->filter, VALIDATE_GENERATEMIPMAPS_PIXELFORMAT);
+        return _sg_validate_end();
+    #endif
+}
+
+_SOKOL_PRIVATE bool _sg_validate_read_image(const _sg_image_t* img, int mip_level) {
+    #if !defined(SOKOL_DEBUG)
+        _SOKOL_UNUSED(img && mip_level);
+        return true;
+    #else
+        if (_sg.desc.disable_validation) {
+            return true;
+        }
+        SOKOL_ASSERT(img);
+        const sg_pixel_format fmt = img->cmn.pixel_format;
+        _sg_validate_begin();
+        _SG_VALIDATE(!_sg.cur_pass.in_pass, VALIDATE_READIMAGE_INSIDE_PASS);
+        _SG_VALIDATE(img->cmn.type == SG_IMAGETYPE_2D, VALIDATE_READIMAGE_2D);
+        _SG_VALIDATE(img->cmn.sample_count == 1, VALIDATE_READIMAGE_MSAA);
+        _SG_VALIDATE(!_sg_is_compressed_pixel_format(fmt) && !_sg_is_depth_or_depth_stencil_format(fmt), VALIDATE_READIMAGE_PIXELFORMAT);
+        _SG_VALIDATE((mip_level >= 0) && (mip_level < img->cmn.num_mipmaps), VALIDATE_READIMAGE_MIPLEVEL);
+        return _sg_validate_end();
+    #endif
+}
+
 _SOKOL_PRIVATE bool _sg_validate_copy_image_to_image(_sg_image_t* src_img, const _sg_image_t* dst_img, const sg_copy_image_to_image_desc* desc) {
     #if !defined(SOKOL_DEBUG)
         _SOKOL_UNUSED(src_img && dst_img && desc);
@@ -29924,6 +30509,7 @@ SOKOL_API_IMPL void sg_begin_pass(const sg_pass* pass) {
         _sg.cur_pass.valid = false;
         return;
     }
+    _sg_gpu_timing_begin_frame();
     _sg_begin_pass(&pass_def, &atts_ptrs);
 }
 
@@ -30271,6 +30857,7 @@ SOKOL_API_IMPL void sg_commit(void) {
     SOKOL_ASSERT(_sg.valid);
     SOKOL_ASSERT(!_sg.cur_pass.valid);
     SOKOL_ASSERT(!_sg.cur_pass.in_pass);
+    _sg_gpu_timing_end_frame();
     _sg_commit();
     _sg_update_stats();
     _sg_notify_commit_listeners();
@@ -30518,6 +31105,65 @@ SOKOL_API_IMPL void sg_copy_image_to_image(const sg_copy_image_to_image_desc* de
         dst_img->cmn.validate.has_content |= src_img->cmn.validate.has_content;
     }
     _SG_TRACE_ARGS(copy_image_to_image, desc);
+}
+
+SOKOL_API_IMPL void sg_generate_mipmaps(sg_image img_id) {
+    SOKOL_ASSERT(_sg.valid);
+    _sg_image_t* img = _sg_lookup_image(img_id.id);
+    if (!img) {
+        _SG_ERROR(GENERATE_MIPMAPS_IMAGE_ALIVE);
+        return;
+    }
+    if (img->slot.state != SG_RESOURCESTATE_VALID) {
+        _SG_ERROR(GENERATE_MIPMAPS_IMAGE_VALID);
+        return;
+    }
+    if (_sg_validate_generate_mipmaps(img)) {
+        _sg_generate_mipmaps(img);
+    }
+}
+
+SOKOL_API_IMPL bool sg_read_image(sg_image img_id, int mip_level, void* dst, size_t dst_size) {
+    SOKOL_ASSERT(_sg.valid);
+    SOKOL_ASSERT(dst);
+    _sg_image_t* img = _sg_lookup_image(img_id.id);
+    if (!img) {
+        _SG_ERROR(READ_IMAGE_ALIVE);
+        return false;
+    }
+    if (img->slot.state != SG_RESOURCESTATE_VALID) {
+        _SG_ERROR(READ_IMAGE_VALID);
+        return false;
+    }
+    if (!_sg_validate_read_image(img, mip_level)) {
+        return false;
+    }
+    const int mip_width = _sg_miplevel_dim(img->cmn.width, mip_level);
+    const int mip_height = _sg_miplevel_dim(img->cmn.height, mip_level);
+    const size_t size = (size_t)_sg_surface_pitch(img->cmn.pixel_format, mip_width, mip_height, 1);
+    if (dst_size < size) {
+        _SG_ERROR(READ_IMAGE_DST_SIZE);
+        return false;
+    }
+    return _sg_read_image(img, mip_level, dst, size);
+}
+
+SOKOL_API_IMPL void sg_enable_gpu_timing(void) {
+    SOKOL_ASSERT(_sg.valid);
+    if (!_sg.gpu_timing.enabled) {
+        _sg.gpu_timing.enabled = _sg_gpu_timing_setup();
+    }
+}
+
+SOKOL_API_IMPL void sg_disable_gpu_timing(void) {
+    SOKOL_ASSERT(_sg.valid);
+    _sg.gpu_timing.enabled = false;
+    _sg.gpu_timing.time_ns = 0;
+}
+
+SOKOL_API_IMPL double sg_query_gpu_time_ms(void) {
+    SOKOL_ASSERT(_sg.valid);
+    return _sg.gpu_timing.enabled ? (double)_sg_gpu_timing_ns() / 1000000.0 : 0.0;
 }
 
 SOKOL_API_IMPL void sg_push_debug_group(const char* name) {

@@ -1423,6 +1423,38 @@ static void _mtlm_check_indirect_buffer(id<MTLBuffer> buf, NSUInteger offset, NS
     dst->info.num_copy_from_texture++;
     _mtlm.blit_encoder_state.num_texture_to_texture_copies++;
 }
+
+- (void)copyFromTexture:(id<MTLTexture>)sourceTexture
+            sourceSlice:(NSUInteger)sourceSlice
+            sourceLevel:(NSUInteger)sourceLevel
+           sourceOrigin:(MTLOrigin)sourceOrigin
+             sourceSize:(MTLSize)sourceSize
+               toBuffer:(id<MTLBuffer>)destinationBuffer
+      destinationOffset:(NSUInteger)destinationOffset
+ destinationBytesPerRow:(NSUInteger)destinationBytesPerRow
+destinationBytesPerImage:(NSUInteger)destinationBytesPerImage
+{
+    (void)sourceSlice; (void)sourceOrigin; (void)sourceSize; (void)destinationBytesPerRow;
+    metal_mock_call_t* c = _mtlm_log(METAL_MOCK_FUNC_copyFromTextureToBuffer, self);
+    c->num_args = 3;
+    c->args[0].p = sourceTexture;
+    c->args[1].u = sourceLevel;
+    c->args[2].p = destinationBuffer;
+    _MTLM_ASSERT(!_mtlm.blit_encoder_state.ended);
+    _MTLM_ASSERT(_mtlm_is_obj(sourceTexture, METAL_MOCK_OBJ_TEXTURE));
+    _MTLM_ASSERT(_mtlm_is_obj(destinationBuffer, METAL_MOCK_OBJ_BUFFER));
+    _MTLM_ASSERT(sourceLevel < ((_mtlm_texture*)sourceTexture)->info.mipmap_level_count);
+    _MTLM_ASSERT((destinationOffset + destinationBytesPerImage) <= ((_mtlm_buffer*)destinationBuffer)->info.length);
+}
+
+- (void)generateMipmapsForTexture:(id<MTLTexture>)texture {
+    metal_mock_call_t* c = _mtlm_log(METAL_MOCK_FUNC_generateMipmapsForTexture, self);
+    c->num_args = 1;
+    c->args[0].p = texture;
+    _MTLM_ASSERT(!_mtlm.blit_encoder_state.ended);
+    _MTLM_ASSERT(_mtlm_is_obj(texture, METAL_MOCK_OBJ_TEXTURE));
+    _MTLM_ASSERT(((_mtlm_texture*)texture)->info.mipmap_level_count > 1);
+}
 @end
 
 //== command buffer and queue ==================================================
@@ -1518,6 +1550,26 @@ static void _mtlm_snapshot_pass(MTLRenderPassDescriptor* desc) {
         // sokol_gfx.h waits on is signalled deterministically
         [self runCompletedHandlers];
     }
+}
+
+- (void)waitUntilCompleted {
+    _mtlm_log(METAL_MOCK_FUNC_waitUntilCompleted, self);
+    _MTLM_ASSERT(committed);
+    if (!completed) {
+        [self runCompletedHandlers];
+    }
+}
+
+- (MTLCommandBufferStatus)status {
+    return completed ? MTLCommandBufferStatusCompleted : MTLCommandBufferStatusNotEnqueued;
+}
+
+- (CFTimeInterval)GPUStartTime {
+    return 0.0;
+}
+
+- (CFTimeInterval)GPUEndTime {
+    return 0.001;
 }
 
 - (void)addCompletedHandler:(MTLCommandBufferHandler)block {

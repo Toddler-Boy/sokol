@@ -788,6 +788,16 @@ typedef struct {
        destinationSlice:(NSUInteger)destinationSlice
        destinationLevel:(NSUInteger)destinationLevel
       destinationOrigin:(MTLOrigin)destinationOrigin;
+- (void)copyFromTexture:(id<MTLTexture> _Nonnull)sourceTexture
+            sourceSlice:(NSUInteger)sourceSlice
+            sourceLevel:(NSUInteger)sourceLevel
+           sourceOrigin:(MTLOrigin)sourceOrigin
+             sourceSize:(MTLSize)sourceSize
+               toBuffer:(id<MTLBuffer> _Nonnull)destinationBuffer
+      destinationOffset:(NSUInteger)destinationOffset
+ destinationBytesPerRow:(NSUInteger)destinationBytesPerRow
+destinationBytesPerImage:(NSUInteger)destinationBytesPerImage;
+- (void)generateMipmapsForTexture:(id<MTLTexture> _Nonnull)texture;
 @end
 
 //== MTLDrawable.h =============================================================
@@ -801,9 +811,18 @@ typedef struct {
 @protocol MTLCommandBuffer;
 typedef void (^MTLCommandBufferHandler)(id<MTLCommandBuffer> _Nonnull);
 
+typedef NS_ENUM(NSUInteger, MTLCommandBufferStatus) {
+    MTLCommandBufferStatusNotEnqueued = 0,
+    MTLCommandBufferStatusCompleted = 4,
+};
+
 @protocol MTLCommandBuffer <NSObject>
+@property (readonly) MTLCommandBufferStatus status;
+@property (readonly) CFTimeInterval GPUStartTime;
+@property (readonly) CFTimeInterval GPUEndTime;
 - (void)enqueue;
 - (void)commit;
+- (void)waitUntilCompleted;
 - (void)addCompletedHandler:(MTLCommandBufferHandler _Nonnull)block;
 - (void)presentDrawable:(id<MTLDrawable> _Nonnull)drawable;
 - (id<MTLRenderCommandEncoder> _Nullable)renderCommandEncoderWithDescriptor:(MTLRenderPassDescriptor* _Nonnull)renderPassDescriptor;

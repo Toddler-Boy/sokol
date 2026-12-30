@@ -1659,6 +1659,7 @@ void glPixelStorei(GLenum pname, GLint param) {
         case GL_UNPACK_ALIGNMENT: _glm.render_state.unpack_alignment = param; break;
         case GL_UNPACK_ROW_LENGTH: _glm.render_state.unpack_row_length = param; break;
         case GL_UNPACK_IMAGE_HEIGHT: _glm.render_state.unpack_image_height = param; break;
+        case GL_PACK_ALIGNMENT: break;
         default: assert(false && "gl_mock: unhandled glPixelStorei pname"); break;
     }
 }
@@ -1770,6 +1771,45 @@ void glCopyBufferSubData(GLenum readTarget, GLenum writeTarget, GLintptr readOff
     if (dst) {
         dst->num_copy_write++;
     }
+}
+
+void glGenerateMipmap(GLenum target) {
+    _GLM_REC(glGenerateMipmap, _glm_ai(target));
+}
+
+void glGetTexImage(GLenum target, GLint level, GLenum format, GLenum type, void* pixels) {
+    _GLM_REC(glGetTexImage, _glm_ai(target), _glm_ai(level), _glm_ai(format), _glm_ai(type));
+    (void)pixels;
+}
+
+void glGenQueries(GLsizei n, GLuint* ids) {
+    _GLM_REC(glGenQueries, _glm_ai(n));
+    for (GLsizei i = 0; i < n; i++) {
+        ids[i] = (GLuint)(i + 1);
+    }
+}
+
+void glDeleteQueries(GLsizei n, const GLuint* ids) {
+    _GLM_REC(glDeleteQueries, _glm_ai(n));
+    (void)ids;
+}
+
+void glBeginQuery(GLenum target, GLuint id) {
+    _GLM_REC(glBeginQuery, _glm_ai(target), _glm_ai(id));
+}
+
+void glEndQuery(GLenum target) {
+    _GLM_REC(glEndQuery, _glm_ai(target));
+}
+
+void glGetQueryObjectiv(GLuint id, GLenum pname, GLint* params) {
+    _GLM_REC(glGetQueryObjectiv, _glm_ai(id), _glm_ai(pname));
+    *params = 1;
+}
+
+void glGetQueryObjectui64v(GLuint id, GLenum pname, GLuint64* params) {
+    _GLM_REC(glGetQueryObjectui64v, _glm_ai(id), _glm_ai(pname));
+    *params = 1;
 }
 
 // GL 4.3 / GLES 3.2

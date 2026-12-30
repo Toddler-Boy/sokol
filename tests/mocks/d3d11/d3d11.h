@@ -161,6 +161,7 @@ typedef enum D3D11_USAGE {
 #define D3D11_CPU_ACCESS_READ       0x00020000u
 
 /* D3D11_RESOURCE_MISC_FLAG */
+#define D3D11_RESOURCE_MISC_GENERATE_MIPS          0x0001u
 #define D3D11_RESOURCE_MISC_TEXTURECUBE            0x0004u
 #define D3D11_RESOURCE_MISC_DRAWINDIRECT_ARGS      0x0010u
 #define D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS 0x0020u
@@ -285,6 +286,7 @@ typedef enum D3D11_MAP {
 /* D3D11_FORMAT_SUPPORT bitmask */
 #define D3D11_FORMAT_SUPPORT_TEXTURE2D                   (1u <<  1)
 #define D3D11_FORMAT_SUPPORT_SHADER_SAMPLE               (1u <<  9)
+#define D3D11_FORMAT_SUPPORT_MIP_AUTOGEN                 (1u << 12)
 #define D3D11_FORMAT_SUPPORT_RENDER_TARGET               (1u << 14)
 #define D3D11_FORMAT_SUPPORT_BLENDABLE                   (1u << 15)
 #define D3D11_FORMAT_SUPPORT_DEPTH_STENCIL               (1u << 16)
@@ -640,6 +642,24 @@ typedef struct D3D11_BOX {
     UINT back;
 } D3D11_BOX;
 
+typedef enum D3D11_QUERY {
+    D3D11_QUERY_TIMESTAMP          = 2,
+    D3D11_QUERY_TIMESTAMP_DISJOINT = 3
+} D3D11_QUERY;
+
+/* D3D11_ASYNC_GETDATA_FLAG */
+#define D3D11_ASYNC_GETDATA_DONOTFLUSH 0x1u
+
+typedef struct D3D11_QUERY_DESC {
+    D3D11_QUERY Query;
+    UINT MiscFlags;
+} D3D11_QUERY_DESC;
+
+typedef struct D3D11_QUERY_DATA_TIMESTAMP_DISJOINT {
+    UINT64 Frequency;
+    BOOL Disjoint;
+} D3D11_QUERY_DATA_TIMESTAMP_DISJOINT;
+
 /* ============================================================================
     D3D11 / D3D10 COM interfaces (C-style vtbl only)
 ============================================================================ */
@@ -666,6 +686,8 @@ typedef struct ID3D11PixelShader          ID3D11PixelShader;
 typedef struct ID3D11ComputeShader        ID3D11ComputeShader;
 typedef struct ID3D11ClassInstance        ID3D11ClassInstance;
 typedef struct ID3D11ClassLinkage         ID3D11ClassLinkage;
+typedef struct ID3D11Asynchronous         ID3D11Asynchronous;
+typedef struct ID3D11Query                ID3D11Query;
 typedef struct ID3D10Blob                 ID3D10Blob;
 typedef ID3D10Blob                        ID3DBlob;
 
@@ -775,6 +797,11 @@ typedef struct ID3D11ComputeShaderVtbl {
 } ID3D11ComputeShaderVtbl;
 struct ID3D11ComputeShader { const ID3D11ComputeShaderVtbl* lpVtbl; };
 
+typedef struct ID3D11QueryVtbl {
+    _D3D11_MOCK_DEVICE_CHILD_METHODS(ID3D11Query);
+} ID3D11QueryVtbl;
+struct ID3D11Query { const ID3D11QueryVtbl* lpVtbl; };
+
 /* ---- ID3D10Blob (a.k.a. ID3DBlob) ---- */
 typedef struct ID3D10BlobVtbl {
     ULONG   (STDMETHODCALLTYPE *AddRef)(ID3D10Blob* self);
@@ -803,6 +830,7 @@ typedef struct ID3D11DeviceVtbl {
     HRESULT (STDMETHODCALLTYPE *CreateRasterizerState)(ID3D11Device* self, const D3D11_RASTERIZER_DESC* pDesc, ID3D11RasterizerState** ppRasterizerState);
     HRESULT (STDMETHODCALLTYPE *CreateDepthStencilState)(ID3D11Device* self, const D3D11_DEPTH_STENCIL_DESC* pDesc, ID3D11DepthStencilState** ppDepthStencilState);
     HRESULT (STDMETHODCALLTYPE *CreateBlendState)(ID3D11Device* self, const D3D11_BLEND_DESC* pDesc, ID3D11BlendState** ppBlendState);
+    HRESULT (STDMETHODCALLTYPE *CreateQuery)(ID3D11Device* self, const D3D11_QUERY_DESC* pQueryDesc, ID3D11Query** ppQuery);
     ULONG   (STDMETHODCALLTYPE *AddRef)(ID3D11Device* self);
     ULONG   (STDMETHODCALLTYPE *Release)(ID3D11Device* self);
 } ID3D11DeviceVtbl;
@@ -850,6 +878,10 @@ typedef struct ID3D11DeviceContextVtbl {
     void    (STDMETHODCALLTYPE *DispatchIndirect)(ID3D11DeviceContext* self, ID3D11Buffer* pBufferForArgs, UINT AlignedByteOffsetForArgs);
     HRESULT (STDMETHODCALLTYPE *Map)(ID3D11DeviceContext* self, ID3D11Resource* pResource, UINT Subresource, D3D11_MAP MapType, UINT MapFlags, D3D11_MAPPED_SUBRESOURCE* pMapped);
     void    (STDMETHODCALLTYPE *Unmap)(ID3D11DeviceContext* self, ID3D11Resource* pResource, UINT Subresource);
+    void    (STDMETHODCALLTYPE *GenerateMips)(ID3D11DeviceContext* self, ID3D11ShaderResourceView* pShaderResourceView);
+    void    (STDMETHODCALLTYPE *Begin)(ID3D11DeviceContext* self, ID3D11Asynchronous* pAsync);
+    void    (STDMETHODCALLTYPE *End)(ID3D11DeviceContext* self, ID3D11Asynchronous* pAsync);
+    HRESULT (STDMETHODCALLTYPE *GetData)(ID3D11DeviceContext* self, ID3D11Asynchronous* pAsync, void* pData, UINT DataSize, UINT GetDataFlags);
     ULONG   (STDMETHODCALLTYPE *AddRef)(ID3D11DeviceContext* self);
     ULONG   (STDMETHODCALLTYPE *Release)(ID3D11DeviceContext* self);
 } ID3D11DeviceContextVtbl;
